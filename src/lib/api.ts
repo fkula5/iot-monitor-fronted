@@ -30,8 +30,14 @@ export const config = {
     sensorGroup: (id: number) => `/api/sensor-groups/${id}`,
 
     sensorLatest: (id: number) => `/api/data/sensors/${id}/latest`,
-    wsReadings: (sensorIds: number[]) =>
-      `/api/data/ws/readings?sensor_ids=${sensorIds.join(",")}`,
+    // Browsers can't set headers on a WebSocket handshake, so the JWT goes in
+    // the query string (the backend redacts it from its logs).
+    wsReadings: (sensorIds: number[]) => {
+      const params = new URLSearchParams({ sensor_ids: sensorIds.join(",") });
+      const token = localStorage.getItem("authToken");
+      if (token) params.set("token", token);
+      return `/api/data/ws/readings?${params.toString()}`;
+    },
 
     alertRules: "/api/alert-rules",
     alertRule: (id: number) => `/api/alert-rules/${id}`,
@@ -59,7 +65,8 @@ export interface Sensor {
   location: string | null;
   description: string | null;
   active: boolean;
-  sensor_type_id: number;
+  // Not returned by GET /api/sensors — use sensor_type.id instead.
+  sensor_type_id?: number;
   sensor_type: SensorType;
   created_at: string;
   updated_at: string;
@@ -172,16 +179,21 @@ export const api = {
     }
 
     if (!response.ok) {
-      let errorData;
+      // Errors come as {"error": "..."}; some routes (auth middleware,
+      // forgot/reset password) still answer with plain text.
+      const text = await response.text().catch(() => "");
+      let errorData: any = {};
       try {
-        errorData = await response.json();
-      } catch (e) {
-        errorData = {};
+        errorData = text ? JSON.parse(text) : {};
+      } catch {
+        errorData = { error: text.trim() };
       }
-      
+
       throw new ApiError(
         response.status,
-        errorData.message || `${method} ${endpoint} failed: ${response.statusText}`,
+        errorData.error ||
+          errorData.message ||
+          `${method} ${endpoint} failed: ${response.statusText}`,
         errorData,
       );
     }
@@ -190,7 +202,13 @@ export const api = {
       return {} as T;
     }
 
-    return response.json();
+    // Successful responses are wrapped as {"data": ...}. Unwrap them, but pass
+    // through bodies without the envelope (e.g. forgot/reset password).
+    const json = await response.json();
+    if (json && typeof json === "object" && !Array.isArray(json) && "data" in json) {
+      return json.data as T;
+    }
+    return json as T;
   },
 
   get<T>(endpoint: string, options?: RequestInit): Promise<T> {
@@ -214,7 +232,10 @@ export const api = {
       return api.post(config.endpoints.forgotPassword, { email });
     },
     resetPassword(token: string, password: string) {
-      return api.post(config.endpoints.resetPassword, { token, password });
+      return api.post(config.endpoints.resetPassword, {
+        token,
+        new_password: password,
+      });
     },
   },
 };

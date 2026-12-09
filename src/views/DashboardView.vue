@@ -47,8 +47,8 @@ const stats = computed(() => {
 const sensorsByType = computed(() => {
   const grouped = new Map<number, number>();
   sensors.value.forEach((sensor) => {
-    const count = grouped.get(sensor.sensor_type_id) || 0;
-    grouped.set(sensor.sensor_type_id, count + 1);
+    const count = grouped.get(sensor.sensor_type.id) || 0;
+    grouped.set(sensor.sensor_type.id, count + 1);
   });
   return grouped;
 });

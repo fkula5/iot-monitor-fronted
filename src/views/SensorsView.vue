@@ -119,7 +119,7 @@ const filteredSensors = computed(() => {
 const stats = computed(() => ({
   total: sensors.value.length,
   active: sensors.value.filter((s) => s.active).length,
-  types: new Set(sensors.value.map((s) => s.sensor_type_id)).size,
+  types: new Set(sensors.value.map((s) => s.sensor_type.id)).size,
 }));
 </script>
 
